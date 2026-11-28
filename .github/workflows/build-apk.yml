@@ -1,4 +1,4 @@
-name: Build APK
+name: Build Release APK
 
 on:
   push:
@@ -23,7 +23,7 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
           cache: gradle
-          
+
       - name: Remove termux specific gradle settings
         run: |
           sed -i '/org.gradle.java.home/d' gradle.properties
@@ -32,11 +32,11 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Debug & Release APKs
-        run: ./gradlew assembleDebug assembleRelease
+      - name: Run unit tests & build Release APK
+        run: ./gradlew testReleaseUnitTest assembleRelease
 
-      - name: Upload APKs
+      - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: app-apks
-          path: app/build/outputs/apk/**/*.apk
+          name: gramly-release-apk
+          path: app/build/outputs/apk/release/*.apk

@@ -11,6 +11,7 @@ import duxtami.gramly.app.domain.Calculator
 import duxtami.gramly.app.domain.ConvertResult
 import duxtami.gramly.app.domain.MassUnit
 import duxtami.gramly.app.domain.PieceResult
+import duxtami.gramly.app.ui.theme.ThemeMode
 
 class RateWeightSession(val id: Long = System.nanoTime()) {
     var pricePerKg by mutableStateOf("")
@@ -23,10 +24,7 @@ class RateWeightSession(val id: Long = System.nanoTime()) {
 }
 
 /**
- * Holds calculator state plus the app language. `pricePerKg` is deliberately
- plus the app language. `pricePerKg` is deliberately
- * shared across both tabs — entering the rate once carries over, which is how a
- * real shopkeeper works (one product, two questions).
+ * Holds calculator state plus persisted app preferences (language, presets, theme).
  */
 class ScaleViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -72,7 +70,7 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
         get() = currentSession.amount
         private set(value) { currentSession.amount = value }
 
-    // Rate tab — weight entered as whole kilos + grams (no unit conversion needed).
+    // Rate tab — weight entered as whole kilos + grams.
     var rateKilos: String
         get() = currentSession.rateKilos
         private set(value) { currentSession.rateKilos = value }
@@ -80,17 +78,17 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
         get() = currentSession.rateGrams
         private set(value) { currentSession.rateGrams = value }
 
-    // Optional name for the next bill item (e.g. "Tamatar", "Aloo").
+    // Optional name for the next bill item.
     var itemName: String
         get() = currentSession.itemName
         private set(value) { currentSession.itemName = value }
 
-    // Custom direct amount entry (e.g. for oranges, bananas, fixed items)
+    // Custom direct amount entry.
     var customItemAmount: String
         get() = currentSession.customItemAmount
         private set(value) { currentSession.customItemAmount = value }
 
-    // Piece calculator — known count + its price, and the count the user wants.
+    // Piece calculator.
     var pieceKnownQty by mutableStateOf("")
         private set
     var pieceKnownPrice by mutableStateOf("")
@@ -98,7 +96,7 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
     var pieceDesiredQty by mutableStateOf("")
         private set
 
-    // Quantity Price converter — a quantity (in kg or g) and its price.
+    // Quantity Price converter.
     var convertQuantity by mutableStateOf("")
         private set
     var convertPrice by mutableStateOf("")
@@ -106,8 +104,14 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
     var convertUnit by mutableStateOf(MassUnit.KG)
         private set
 
-    // App language (persisted across launches).
+    // App preferences (persisted across launches).
     var language by mutableStateOf(loadLanguage())
+        private set
+    var themeMode by mutableStateOf(loadThemeMode())
+        private set
+    var dynamicColor by mutableStateOf(prefs.getBoolean(KEY_DYNAMIC_COLOR, true))
+        private set
+    var amoled by mutableStateOf(prefs.getBoolean(KEY_AMOLED, false))
         private set
 
     // Quick price presets, shown as pills above the price field (persisted).
@@ -118,6 +122,10 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
     fun onAmountChange(v: String) { amount = sanitize(v) }
     fun onRateKilosChange(v: String) { rateKilos = sanitize(v) }
     fun onRateGramsChange(v: String) { rateGrams = sanitize(v) }
+    fun applyQuickWeight(kilos: String, grams: String) {
+        rateKilos = kilos
+        rateGrams = grams
+    }
     fun onItemNameChange(v: String) { itemName = v.take(24) }
     fun onCustomItemAmountChange(v: String) { customItemAmount = sanitize(v) }
 
@@ -160,7 +168,12 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
     val rateItemsTotal: Double
         get() = rateItems.sumOf { it.amount }
 
-    /** Save the current weight→amount calculation as a bill item, then clear the weight inputs. */
+    val allSessionsItemCount: Int
+        get() = sessions.sumOf { it.rateItems.size }
+
+    val allSessionsTotal: Double
+        get() = sessions.sumOf { session -> session.rateItems.sumOf { it.amount } }
+
     fun addRateItem() {
         val price = Calculator.parse(pricePerKg)
         val kilos = Calculator.parse(rateKilos) ?: 0.0
@@ -180,7 +193,6 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
         itemName = ""
     }
 
-    /** Save the custom amount item to the bill, then clear only the custom amount input. */
     fun addCustomRateItem() {
         val customAmt = Calculator.parse(customItemAmount) ?: 0.0
         if (customAmt <= 0.0) return
@@ -205,10 +217,8 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Price presets ----------------------------------------------------
 
-    /** Tap a pill: it just fills the shared price field. */
     fun applyPricePreset(value: String) { pricePerKg = sanitize(value) }
 
-    /** Add a pill. Ignores blanks, zeros and duplicates; caps the list length. */
     fun addPricePreset(value: String) {
         val clean = sanitize(value).trimEnd('.')
         if (clean.isEmpty() || Calculator.parse(clean).let { it == null || it <= 0.0 }) return
@@ -228,20 +238,39 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun loadPresets(): List<String> {
         val stored = prefs.getString(KEY_PRESETS, null) ?: return DEFAULT_PRESETS
-        // An empty string is a valid state — the user removed every preset.
         return stored.split(",").filter { it.isNotBlank() }
     }
+
+    // ---- Theme & Language -------------------------------------------------
 
     fun changeLanguage(lang: Language) {
         language = lang
         prefs.edit().putString(KEY_LANGUAGE, lang.name).apply()
     }
 
+    fun changeThemeMode(mode: ThemeMode) {
+        themeMode = mode
+        prefs.edit().putString(KEY_THEME_MODE, mode.name).apply()
+    }
+
+    fun changeDynamicColor(enabled: Boolean) {
+        dynamicColor = enabled
+        prefs.edit().putBoolean(KEY_DYNAMIC_COLOR, enabled).apply()
+    }
+
+    fun changeAmoled(enabled: Boolean) {
+        amoled = enabled
+        prefs.edit().putBoolean(KEY_AMOLED, enabled).apply()
+    }
+
     private fun loadLanguage(): Language = runCatching {
         Language.valueOf(prefs.getString(KEY_LANGUAGE, Language.HINGLISH.name)!!)
     }.getOrDefault(Language.HINGLISH)
 
-    /** Keep only digits and a single decimal point; trim absurd lengths. */
+    private fun loadThemeMode(): ThemeMode = runCatching {
+        ThemeMode.valueOf(prefs.getString(KEY_THEME_MODE, ThemeMode.SYSTEM.name)!!)
+    }.getOrDefault(ThemeMode.SYSTEM)
+
     private fun sanitize(input: String): String {
         val filtered = buildString {
             var dotSeen = false
@@ -258,6 +287,9 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
     companion object {
         private const val KEY_LANGUAGE = "language"
         private const val KEY_PRESETS = "price_presets"
+        private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_DYNAMIC_COLOR = "dynamic_color"
+        private const val KEY_AMOLED = "amoled"
         private const val MAX_PRESETS = 8
         private val DEFAULT_PRESETS = listOf("50", "100")
     }

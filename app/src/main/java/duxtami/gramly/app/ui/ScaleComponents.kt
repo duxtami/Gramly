@@ -2,8 +2,10 @@ package duxtami.gramly.app.ui
 
 import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -17,31 +19,39 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Done
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Scale
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Done
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +60,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -60,6 +71,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import duxtami.gramly.app.domain.CalcResult
 import duxtami.gramly.app.domain.ResultLine
+import duxtami.gramly.app.ui.theme.GroupedItemShapes
 
 /** True unless the user has disabled animations system-wide (accessibility). */
 @Composable
@@ -75,8 +87,7 @@ fun rememberAnimationsEnabled(): Boolean {
 }
 
 /**
- * A large, number-only input with a unit prefix (e.g. "₹") and a clear button.
- * Generous height and a rounded shape keep it tappable and on-brand.
+ * A large, number-only expressive input with a unit prefix/suffix and clear button.
  */
 @Composable
 fun NumberField(
@@ -97,9 +108,27 @@ fun NumberField(
         label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         singleLine = true,
         isError = isError,
-        textStyle = MaterialTheme.typography.headlineSmall,
-        prefix = prefix?.let { { Text(it, style = MaterialTheme.typography.titleLarge) } },
-        suffix = suffix?.let { { Text(it, style = MaterialTheme.typography.titleMedium) } },
+        textStyle = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+        prefix = prefix?.let {
+            {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        },
+        suffix = suffix?.let {
+            {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
         keyboardOptions = KeyboardOptions(
             keyboardType = KeyboardType.Decimal,
             imeAction = imeAction,
@@ -111,17 +140,21 @@ fun NumberField(
         trailingIcon = {
             if (value.isNotEmpty()) {
                 IconButton(onClick = { onValueChange("") }) {
-                    Icon(Icons.Filled.Clear, contentDescription = "Saaf karein")
+                    Icon(Icons.Filled.Clear, contentDescription = LocalStrings.current.clear)
                 }
             }
         },
-        shape = MaterialTheme.shapes.large,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+        ),
+        shape = RoundedCornerShape(18.dp),
     )
 }
 
 /**
- * A free-text input styled to match [NumberField] — used for the optional item
- * name on the Rate tab. Words are auto-capitalized; the IME advances to weight.
+ * A free-text input styled to match [NumberField] — used for optional item names.
  */
 @Composable
 fun NameField(
@@ -138,7 +171,7 @@ fun NameField(
         modifier = modifier.fillMaxWidth(),
         label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         singleLine = true,
-        textStyle = MaterialTheme.typography.titleLarge,
+        textStyle = MaterialTheme.typography.titleMedium,
         keyboardOptions = KeyboardOptions(
             keyboardType = KeyboardType.Text,
             capitalization = KeyboardCapitalization.Words,
@@ -151,18 +184,21 @@ fun NameField(
         trailingIcon = {
             if (value.isNotEmpty()) {
                 IconButton(onClick = { onValueChange("") }) {
-                    Icon(Icons.Filled.Clear, contentDescription = "Saaf karein")
+                    Icon(Icons.Filled.Clear, contentDescription = LocalStrings.current.clear)
                 }
             }
         },
-        shape = MaterialTheme.shapes.large,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+        ),
+        shape = RoundedCornerShape(18.dp),
     )
 }
 
 /**
- * A scrollable row of saved price pills above the price field. Tapping one fills
- * the price; the pencil flips the row into edit mode, where each pill grows a ✕
- * and an inline field appears for typing a new one.
+ * A scrollable row of saved price pills above the price field.
  */
 @Composable
 fun PricePresetRow(
@@ -185,13 +221,13 @@ fun PricePresetRow(
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(
             modifier = Modifier
                 .weight(1f)
                 .horizontalScroll(rememberScrollState())
-                .padding(vertical = 4.dp),
+                .padding(vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -204,13 +240,14 @@ fun PricePresetRow(
                     onRemove = { onRemove(preset) },
                 )
             }
-            if (editing) {
+            AnimatedVisibility(visible = editing) {
                 PresetDraftField(
                     value = draft,
                     onValueChange = { draft = it.filter(Char::isDigit).take(6) },
                     onCommit = commitDraft,
                 )
-            } else if (presets.isEmpty()) {
+            }
+            if (!editing && presets.isEmpty()) {
                 Text(
                     text = strings.presetsEmpty,
                     style = MaterialTheme.typography.bodyMedium,
@@ -219,21 +256,28 @@ fun PricePresetRow(
             }
         }
 
-        IconButton(
+        Surface(
+            shape = CircleShape,
+            color = if (editing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = if (editing) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(40.dp),
             onClick = {
                 if (editing) commitDraft()
                 editing = !editing
             },
         ) {
-            Icon(
-                imageVector = if (editing) Icons.Filled.Done else Icons.Filled.Edit,
-                contentDescription = if (editing) strings.presetsDone else strings.presetsEdit,
-            )
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = if (editing) Icons.Filled.Done else Icons.Filled.Edit,
+                    contentDescription = if (editing) strings.presetsDone else strings.presetsEdit,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }
 
-/** One saved price. Shows a ✕ instead of acting as a shortcut while editing. */
+/** One saved price pill. Shows a × instead of acting as a shortcut while editing. */
 @Composable
 private fun PresetPill(
     value: String,
@@ -244,40 +288,59 @@ private fun PresetPill(
 ) {
     val strings = LocalStrings.current
     val source = remember { MutableInteractionSource() }
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        color = if (selected) {
+    val bg by animateColorAsState(
+        targetValue = if (selected) {
             MaterialTheme.colorScheme.primaryContainer
         } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
+            MaterialTheme.colorScheme.surfaceContainerHighest
         },
-        contentColor = if (selected) {
+        label = "presetBg",
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) {
             MaterialTheme.colorScheme.onPrimaryContainer
         } else {
             MaterialTheme.colorScheme.onSurface
         },
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        label = "presetFg",
+    )
+
+    Surface(
+        shape = CircleShape,
+        color = bg,
+        contentColor = fg,
+        border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
         modifier = Modifier
-            .heightIn(min = 48.dp)
+            .heightIn(min = 40.dp)
             .clickable(enabled = !editing, interactionSource = source, indication = null) { onClick() }
             .expressivePress(source),
     ) {
         Row(
-            modifier = Modifier.padding(start = 16.dp, end = if (editing) 6.dp else 16.dp),
+            modifier = Modifier.padding(
+                start = if (selected && !editing) 10.dp else 14.dp,
+                end = if (editing) 6.dp else 14.dp,
+            ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            if (selected && !editing) {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(15.dp),
+                )
+            }
             Text(
-                text = value,
-                style = MaterialTheme.typography.titleMedium,
+                text = "₹$value",
+                style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
             )
             if (editing) {
-                IconButton(onClick = onRemove, modifier = Modifier.size(32.dp)) {
+                IconButton(onClick = onRemove, modifier = Modifier.size(28.dp)) {
                     Icon(
                         Icons.Filled.Close,
                         contentDescription = strings.presetsRemove,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(15.dp),
                     )
                 }
             }
@@ -294,21 +357,21 @@ private fun PresetDraftField(
 ) {
     val strings = LocalStrings.current
     Surface(
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
-        modifier = Modifier.heightIn(min = 48.dp),
+        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+        modifier = Modifier.heightIn(min = 40.dp),
     ) {
         Row(
-            modifier = Modifier.padding(start = 16.dp, end = 6.dp),
+            modifier = Modifier.padding(start = 14.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(contentAlignment = Alignment.CenterStart) {
                 if (value.isEmpty()) {
                     Text(
                         text = strings.presetsNew,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -316,7 +379,7 @@ private fun PresetDraftField(
                     value = value,
                     onValueChange = onValueChange,
                     singleLine = true,
-                    textStyle = MaterialTheme.typography.titleMedium.copy(
+                    textStyle = MaterialTheme.typography.labelLarge.copy(
                         color = LocalContentColor.current,
                         fontWeight = FontWeight.Bold,
                     ),
@@ -326,18 +389,18 @@ private fun PresetDraftField(
                         imeAction = ImeAction.Done,
                     ),
                     keyboardActions = KeyboardActions(onDone = { onCommit() }),
-                    modifier = Modifier.widthIn(min = 56.dp, max = 88.dp),
+                    modifier = Modifier.widthIn(min = 48.dp, max = 80.dp),
                 )
             }
             IconButton(
                 onClick = onCommit,
                 enabled = value.isNotEmpty(),
-                modifier = Modifier.size(32.dp),
+                modifier = Modifier.size(28.dp),
             ) {
                 Icon(
                     Icons.Filled.Add,
                     contentDescription = strings.presetsAdd,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(16.dp),
                 )
             }
         }
@@ -345,9 +408,7 @@ private fun PresetDraftField(
 }
 
 /**
- * The hero of each screen: a big card that shows the live answer. It morphs
- * between three states — hint (empty), error, and the result — with an
- * animated value swap so a changing number feels tactile.
+ * The hero result card that morphs between empty hint, error, and computed result.
  */
 @Composable
 fun ResultHeroCard(
@@ -359,16 +420,18 @@ fun ResultHeroCard(
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalStrings.current
-    val containerColor = when (result) {
+    val targetContainer = when (result) {
         is CalcResult.Success -> MaterialTheme.colorScheme.primaryContainer
         CalcResult.Error -> MaterialTheme.colorScheme.errorContainer
         CalcResult.Empty -> MaterialTheme.colorScheme.surfaceContainerHigh
     }
-    val contentColor = when (result) {
+    val targetContent = when (result) {
         is CalcResult.Success -> MaterialTheme.colorScheme.onPrimaryContainer
         CalcResult.Error -> MaterialTheme.colorScheme.onErrorContainer
         CalcResult.Empty -> MaterialTheme.colorScheme.onSurfaceVariant
     }
+    val containerColor by animateColorAsState(targetContainer, label = "heroBg")
+    val contentColor by animateColorAsState(targetContent, label = "heroFg")
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -381,57 +444,84 @@ fun ResultHeroCard(
             if (result is CalcResult.Success) onCopy(result.plain)
         },
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(
-                text = label.uppercase(),
-                style = MaterialTheme.typography.labelLarge,
-                color = contentColor.copy(alpha = 0.7f),
-            )
+        Box(modifier = Modifier.fillMaxWidth()) {
+            if (result is CalcResult.Success) {
+                Icon(
+                    imageVector = Icons.Filled.Scale,
+                    contentDescription = null,
+                    tint = contentColor.copy(alpha = 0.08f),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(132.dp)
+                        .offset(x = 24.dp, y = 26.dp)
+                        .rotate(-14f),
+                )
+            }
 
-            when (result) {
-                is CalcResult.Success ->
-                    // Giant weight-morphing hero numeral.
-                    HeroNumeral(
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = label.uppercase(),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = contentColor.copy(alpha = 0.72f),
+                )
+
+                when (result) {
+                    is CalcResult.Success -> HeroNumeral(
                         text = result.display,
                         style = MaterialTheme.typography.displayMedium,
                         color = contentColor,
                     )
 
-                else -> {
-                    val target = if (result is CalcResult.Error) strings.errorPriceZero else emptyHint
-                    AnimatedContent(
-                        targetState = target,
-                        transitionSpec = {
-                            if (animationsEnabled) {
-                                (slideInVertically { it / 2 } + fadeIn())
-                                    .togetherWith(slideOutVertically { -it / 2 } + fadeOut())
-                            } else {
-                                EnterTransition.None togetherWith ExitTransition.None
-                            }
-                        },
-                        label = "result",
-                    ) { text ->
-                        Text(
-                            text = text,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold,
-                        )
+                    else -> {
+                        val target = if (result is CalcResult.Error) strings.errorPriceZero else emptyHint
+                        AnimatedContent(
+                            targetState = target,
+                            transitionSpec = {
+                                if (animationsEnabled) {
+                                    (slideInVertically { it / 2 } + fadeIn())
+                                        .togetherWith(slideOutVertically { -it / 2 } + fadeOut())
+                                } else {
+                                    EnterTransition.None togetherWith ExitTransition.None
+                                }
+                            },
+                            label = "result",
+                        ) { text ->
+                            Text(
+                                text = text,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     }
                 }
-            }
 
-            if (result is CalcResult.Success) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = strings.tapToCopy,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = LocalContentColor.current.copy(alpha = 0.6f),
-                    )
+                if (result is CalcResult.Success) {
+                    Surface(
+                        shape = CircleShape,
+                        color = contentColor.copy(alpha = 0.12f),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(
+                                Icons.Filled.ContentCopy,
+                                contentDescription = null,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Text(
+                                text = strings.tapToCopy,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -443,10 +533,6 @@ data class LabeledValue(val label: String, val line: ResultLine)
 
 /**
  * A hero card for calculations with more than one answer (Piece, Converter).
- * The first value renders as the giant hero numeral; the rest stack below as
- * labelled rows. Tapping the hero or any row copies that value.
- *
- * Pass an empty [values] list for the hint/error states — [isError] picks which.
  */
 @Composable
 fun MultiResultCard(
@@ -461,16 +547,18 @@ fun MultiResultCard(
 ) {
     val strings = LocalStrings.current
     val isSuccess = values.isNotEmpty()
-    val containerColor = when {
+    val targetContainer = when {
         isSuccess -> MaterialTheme.colorScheme.primaryContainer
         isError -> MaterialTheme.colorScheme.errorContainer
         else -> MaterialTheme.colorScheme.surfaceContainerHigh
     }
-    val contentColor = when {
+    val targetContent = when {
         isSuccess -> MaterialTheme.colorScheme.onPrimaryContainer
         isError -> MaterialTheme.colorScheme.onErrorContainer
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
+    val containerColor by animateColorAsState(targetContainer, label = "multiBg")
+    val contentColor by animateColorAsState(targetContent, label = "multiFg")
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -483,12 +571,11 @@ fun MultiResultCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(horizontal = 22.dp, vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (isSuccess) {
                 val hero = values.first()
-                // Hero value — tap anywhere on it to copy.
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -498,7 +585,7 @@ fun MultiResultCard(
                     Text(
                         text = hero.label.uppercase(),
                         style = MaterialTheme.typography.labelLarge,
-                        color = contentColor.copy(alpha = 0.7f),
+                        color = contentColor.copy(alpha = 0.72f),
                     )
                     HeroNumeral(
                         text = hero.line.display,
@@ -507,44 +594,74 @@ fun MultiResultCard(
                     )
                 }
 
-                values.drop(1).forEach { value ->
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 8.dp),
-                        color = contentColor.copy(alpha = 0.15f),
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onCopy(value.line.plain) },
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = value.label,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = contentColor.copy(alpha = 0.85f),
-                        )
-                        Text(
-                            text = value.line.display,
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                        )
+                val secondary = values.drop(1)
+                if (secondary.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        secondary.forEachIndexed { idx, value ->
+                            Surface(
+                                shape = GroupedItemShapes.forIndex(idx, secondary.size),
+                                color = contentColor.copy(alpha = 0.10f),
+                                contentColor = contentColor,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onCopy(value.line.plain) },
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = value.label,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = contentColor.copy(alpha = 0.88f),
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            text = value.line.display,
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                        Icon(
+                                            Icons.Filled.ContentCopy,
+                                            contentDescription = strings.tapToCopy,
+                                            modifier = Modifier.size(15.dp),
+                                            tint = contentColor.copy(alpha = 0.65f),
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = strings.tapToCopy,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = LocalContentColor.current.copy(alpha = 0.6f),
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
+                Surface(
+                    shape = CircleShape,
+                    color = contentColor.copy(alpha = 0.12f),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(13.dp))
+                        Text(
+                            text = strings.tapToCopy,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                 }
             } else {
                 Text(
                     text = headerLabel.uppercase(),
                     style = MaterialTheme.typography.labelLarge,
-                    color = contentColor.copy(alpha = 0.7f),
+                    color = contentColor.copy(alpha = 0.72f),
                 )
                 AnimatedContent(
                     targetState = if (isError) errorText else emptyHint,
